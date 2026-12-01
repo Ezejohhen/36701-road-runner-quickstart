@@ -16,29 +16,19 @@ import com.qualcomm.robotcore.eventloop.opmode.Autonomous
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode
 import org.firstinspires.ftc.teamcode.pedro.Constants
 
-@Autonomous(name = "AutoPath", group = "Autonomous")
+@Autonomous(name = "Down", group = "Autonomous")
 class AutoPath : LinearOpMode() {
 
     private lateinit var follower: Follower
 
     private val poseFactory = PoseFactory.degrees()
 
-    private val start = poseFactory.of(56.0, 8.0, 90.0)
-    private val path1 = poseFactory.of(115.2851, 22.0995, 13.3779)
-    private val point2 = poseFactory.of(126.31, 124.027, 83.8266)
-    private val point3 = poseFactory.of(22.5752, 109.0311, -171.7743)
-    private val point4 = poseFactory.of(6.435, 57.1747, -107.2886)
-    private val point5 = poseFactory.of(49.7007, 45.1767, -15.4992)
-    private val point6 = poseFactory.of(58.2155, 9.8016, -76.4664)
+    private val start = poseFactory.of(61.4652, 131.2036, 90.0)
+    private val path1 = poseFactory.of(14.7737, 117.7397, 90.0)
 
     // Autonomous routine
     fun autoRoutine(): Command = sequential(
-        follow(follower, path1()),
-        follow(follower, path2()),
-        follow(follower, path3()),
-        follow(follower, path4()),
-        follow(follower, path5()),
-        follow(follower, path6())
+        follow(follower, path1())
     )
 
     override fun runOpMode() {
@@ -67,15 +57,5 @@ class AutoPath : LinearOpMode() {
         }
     }
 
-    fun path1(): Path = Paths.line(start, path1).tangent()
-
-    fun path2(): Path = Paths.line(path1, point2).tangent()
-
-    fun path3(): Path = Paths.line(point2, point3).tangent()
-
-    fun path4(): Path = Paths.line(point3, point4).tangent()
-
-    fun path5(): Path = Paths.line(point4, point5).tangent()
-
-    fun path6(): Path = Paths.line(point5, point6).tangent()
+    fun path1(): Path = Paths.line(start, path1).constant(path1)
 }

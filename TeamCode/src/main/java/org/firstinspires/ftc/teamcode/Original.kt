@@ -21,9 +21,14 @@
  */
 package org.firstinspires.ftc.teamcode
 
+import com.qualcomm.robotcore.hardware.DcMotor.ZeroPowerBehavior.BRAKE
 import com.qualcomm.robotcore.eventloop.opmode.OpMode
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp
-import com.qualcomm.robotcore.hardware.*
+import com.qualcomm.robotcore.hardware.CRServo
+import com.qualcomm.robotcore.hardware.DcMotor
+import com.qualcomm.robotcore.hardware.DcMotorEx
+import com.qualcomm.robotcore.hardware.DcMotorSimple
+import com.qualcomm.robotcore.hardware.PIDFCoefficients
 
 /*
  * This file includes a teleop (driver-controlled) file for the goBILDA® StarterBot for the
@@ -59,23 +64,24 @@ class BioBuzzStarterbotTeleop : OpMode() {
      * We pass the target velocity variable to our motor to set the goal. We use the min velocity
      * in the launch() function to only run the windmill servo when the motor is spinning fast
      * enough to make a successful throw.
-     */
-    val LAUNCHER_TARGET_VELOCITY: Int = 1250
-    val LAUNCHER_MIN_VELOCITY: Int = 1200
+    */
+    val LAUNCHER_TARGET_VELOCITY: Int = 1575
+    val LAUNCHER_MIN_VELOCITY: Int = 1525
+    /*he motors. In other cases, we may
+     * choose to declare these variables inside the arcadeDrive(*/
 
     /*
-     * These two variables store the power we need to apply to the motors. In other cases, we may
-     * choose to declare these variables inside the arcadeDrive() function, instead we declare them
-     * here so that we can access them in our main loop for telemetry.
+     * These two variables store the powerhem in our main loop for telemetry.
      */
     var leftPower: Double = 0.0
     var rightPower: Double = 0.0
-
-    // Create a variable to set to the intake.
+    /*we need to apply to t) function, instead we declare them
+     * here so that we can access t*/
     var intakePower: Double = 0.0
 
     /*
      * Code to run ONCE when the driver hits INIT
+    // Create a variable to set to the intake.
      */
     override fun init() {
         /*
@@ -99,8 +105,8 @@ class BioBuzzStarterbotTeleop : OpMode() {
          * Note: The settings here assume direct drive on left and right wheels. Gear
          * Reduction or 90 Deg drives may require direction flips
          */
-        leftDrive!!.setDirection(DcMotor.Direction.FORWARD)
-        rightDrive!!.setDirection(DcMotor.Direction.REVERSE)
+        leftDrive!!.setDirection(DcMotorSimple.Direction.FORWARD)
+        rightDrive!!.setDirection(DcMotorSimple.Direction.REVERSE)
 
         /*
          * Setting zeroPowerBehavior to BRAKE enables a "brake mode". This causes the motor to
@@ -247,10 +253,10 @@ class BioBuzzStarterbotTeleop : OpMode() {
          * inside the hopper.
          */
         if (gamepad1.right_bumper && launcher!!.getVelocity() > LAUNCHER_MIN_VELOCITY) {
-            windmillServo!!.setPower(1.0)
+            windmillServo!!.power = 1.0
             intakePower += 0.5
         } else {
-            windmillServo!!.setPower(0.0)
+            windmillServo!!.power = 0.0
         }
     }
 }
