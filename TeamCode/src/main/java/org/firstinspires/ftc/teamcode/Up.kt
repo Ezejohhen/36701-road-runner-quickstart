@@ -1,15 +1,12 @@
-package org.firstinspires.ftc.teamcode
+package org.firstinspires.ftc.teamcode.org.firstinspires.ftc.teamcode
 
 import com.pedropathing.api.Paths.*
-import com.pedropathing.api.Paths
 import com.pedropathing.api.PoseFactory
 import com.pedropathing.follower.Follower
-import com.pedropathing.math.Pose
 import com.pedropathing.paths.Path
 import com.pedropathing.ivy.Command
 import com.pedropathing.ivy.Scheduler
 import com.pedropathing.ivy.Scheduler.schedule
-import com.pedropathing.ivy.commands.Commands.*
 import com.pedropathing.ivy.groups.Groups.sequential
 import com.pedropathing.ivy.pedro.PedroCommands.follow
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous
@@ -23,11 +20,11 @@ class Autonomous : LinearOpMode() {
 
     private val poseFactory = PoseFactory.degrees()
 
-    private val start = poseFactory.of(57.0, 3.9605, 90.0)
-    private val path1 = poseFactory.of(57.8316, 35.0495, 90.0)
-    private val point2 = poseFactory.of(14.2345, 37.1768, 90.0)
-    private val point3 = poseFactory.of(20.309, 85.0934, 90.0)
-    private val point4 = poseFactory.of(13.4739, 93.8444, 90.0)
+    private val start = poseFactory.of(57.0, 3.9605, -90.0)
+    private val path1 = poseFactory.of(57.8316, 35.0495, -90.0)
+    private val point2 = poseFactory.of(14.2345, 37.1768, -90.0)
+    private val point3 = poseFactory.of(20.309, 85.0934, -90.0)
+    private val point4 = poseFactory.of(13.4739, 93.8444, -90.0)
 
     // Autonomous routine
     fun autoRoutine(): Command = sequential(
@@ -63,11 +60,11 @@ class Autonomous : LinearOpMode() {
         }
     }
 
-    fun path1(): Path = Paths.line(start, path1).constant(path1)
+    fun path1(): Path = line(start, path1).constant(path1)
 
-    fun path2(): Path = Paths.line(path1, point2).constant(point2)
+    fun path2(): Path = line(path1, point2).constant(point2)
 
-    fun path3(): Path = Paths.line(point2, point3).constant(point3)
+    fun path3(): Path = line(point2, point3).constant(point3)
 
-    fun path4(): Path = Paths.line(point3, point4).constant(point4)
+    fun path4(): Path = line(point3, point4).constant(point4)
 }

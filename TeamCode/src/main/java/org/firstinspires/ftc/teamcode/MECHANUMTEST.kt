@@ -95,7 +95,7 @@ class BioBuzzStarterbotTeleopMecanum : OpMode() {
         leftFrontDrive = hardwareMap.get<DcMotor?>(DcMotor::class.java, "left_front_drive")
         rightFrontDrive = hardwareMap.get<DcMotor?>(DcMotor::class.java, "right_front_drive")
         leftBackDrive = hardwareMap.get<DcMotor?>(DcMotor::class.java, "left_back_drive")
-        rightBackDrive = hardwareMap.get<DcMotor?>(DcMotor::class.java, "right_back_drive")
+        rightBackDrive = hardwareMap.get<DcMotor?>(DcMotor::class.java, "SSS")
         intake = hardwareMap.get<DcMotor?>(DcMotor::class.java, "intake")
         launcher = hardwareMap.get<DcMotorEx?>(DcMotorEx::class.java, "launcher")
         windmillServo = hardwareMap.get<CRServo?>(CRServo::class.java, "windmillServo")
