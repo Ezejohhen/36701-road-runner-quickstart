@@ -251,5 +251,7 @@ class MyConceptAprilTag : LinearOpMode() {
         // and locate the line for your camera. The VID and PID is listed directly in the line.
         const val VENDOR_ID_SUNPLUS_INNOVATION_TECHNOLOGY: Int = 0x1BCF
         const val PRODUCT_ID_ARDUCAM_OV5648: Int = 0x284C
+
+
     }
 } // end class

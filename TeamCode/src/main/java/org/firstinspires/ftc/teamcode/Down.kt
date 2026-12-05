@@ -1,4 +1,4 @@
-package org.firstinspires.ftc.teamcode
+﻿package org.firstinspires.ftc.teamcode
 
 import com.pedropathing.api.Paths
 import com.pedropathing.api.PoseFactory
@@ -40,7 +40,8 @@ class AutoPath : LinearOpMode() {
             launcher.power = 0.0
             launcher.mode = DcMotor.RunMode.RUN_USING_ENCODER
             launcher.setPIDFCoefficients(DcMotor.RunMode.RUN_USING_ENCODER, PIDFCoefficients(40.0, 0.0, 0.0, 12.5))
-            windmill.direction = DcMotorSimple.Direction.REVERSE
+            // Match the direction used by the students' autonomous routine.
+            windmill.direction = DcMotorSimple.Direction.FORWARD
             windmill.power = 0.0
 
             val aprilTag = AprilTagProcessor.Builder().build()
@@ -103,6 +104,7 @@ class AutoPath : LinearOpMode() {
                 telemetry.addData("heading", follower.pose().heading())
                 if (follower.currentPath() != null) {
                     telemetry.addData("Distance remaining", follower.distanceToEndpoint())
+                    telemetry.addData("Path number", follower.pathIndex())
                 }
                 telemetry.update()
                 sleep(20)
