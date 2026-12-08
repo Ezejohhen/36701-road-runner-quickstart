@@ -16,6 +16,8 @@ import com.qualcomm.robotcore.hardware.PIDFCoefficients
 import org.firstinspires.ftc.teamcode.pedro.Constants
 import kotlin.math.abs
 import kotlin.math.hypot
+import kotlin.math.cos
+import kotlin.math.sin
 
 // Field presets are opt-in and tied to the autonomous origin used during calibration.
 // Copy verified coordinates and speeds into these defaults before competition.
@@ -81,7 +83,15 @@ object DriverTuning {
     // Practice adjustment bounds, NOT motor ratings. Start with the team's existing speeds.
     @JvmField var MIN_TARGET = 1000.0
     @JvmField var MAX_TARGET = 1700.0
-    // Optional reference-heading assist. Off until verified on the robot.
+    // V4 return-to-preset: disabled until all three direction tests pass.
+    @JvmField var ENABLE_PRESET_RETURN = false
+    // +1 if positive manual forward increases robot-local X; otherwise -1.
+    @JvmField var FORWARD_SIGN = 0
+    // +1 if positive manual strafe increases robot-local Y (left); otherwise -1.
+    @JvmField var STRAFE_SIGN = 0
+    @JvmField var RETURN_MAX_POWER = 0.25
+    @JvmField var RETURN_MAX_DISTANCE_IN = 48.0
+    // V3 heading-only assist remains available when preset return is OFF.
     @JvmField var ENABLE_REFERENCE_AIM = false
     // Set +1 if positive right-stick X increases Pedro heading; -1 if it decreases.
     // Zero deliberately prevents automatic turning until the sign has been tested.
@@ -89,6 +99,95 @@ object DriverTuning {
     // Practice only: one-shot known field start when running TeleOp without autonomous.
     // Place robot at the exact chosen pose; consumed at START. Never use to guess position.
     @JvmField var PRACTICE_START_AUTO = 0 // 0 = off, 1 = Down start, 2 = UP start
+}
+
+// One bounded feedback controller; no second drivetrain. Coordinates are Pedro's
+// (local +X forward, +Y left). Signs map those axes to the existing manual mixer.
+internal object PresetReturnMath {
+    data class Output(val forward: Double, val strafe: Double, val turn: Double, val distance: Double, val angle: Double)
+    fun command(pose: Pose, ref: Pose, fs: Int, ss: Int, ts: Int, cap: Double): Output {
+        val dx = ref.x() - pose.x()
+        val dy = ref.y() - pose.y()
+        val h = pose.heading()
+        val distance = hypot(dx, dy)
+        val error = PoseFeedback.angleError(ref.heading(), h)
+        val x = cos(h) * dx + sin(h) * dy
+        val y = -sin(h) * dx + cos(h) * dy
+        val scale = if (distance > 0.0) minOf(0.045, cap / distance) else 0.0
+        val f = if (distance <= 2.0) 0.0 else fs * x * scale
+        val s = if (distance <= 2.0) 0.0 else ss * y * scale
+        val t = if (abs(error) <= Math.toRadians(3.0)) 0.0 else (ts * 0.6 * error).coerceIn(-0.20, 0.20)
+        // Cap the combined motor command, not only each axis.
+        val sum = abs(f) + abs(s) + abs(t)
+        val limit = if (sum > cap) cap / sum else 1.0
+        return Output(f * limit, s * limit, t * limit, distance, error)
+    }
+}
+
+// A cancelled hold cannot restart until Y is released. Arrival requires a stable
+// position for 250 ms; movement after arrival cancels instead of chasing a shot.
+internal class PresetReturnSession {
+    private var wasHeld = false
+    private var active = false
+    private var arrived = false
+    private var started = 0L
+    private var stableSince: Long? = null
+    private var initialDistance = 0.0
+    private var lastGoodDistance = 0.0
+    private var lastProgress = 0L
+    private var bestAngle = 0.0
+    var message = "Release Y; select a preset"
+        private set
+    data class Decision(val ownsDrive: Boolean, val ready: Boolean, val output: PresetReturnMath.Output? = null)
+    fun update(held: Boolean, now: Long, permitted: Boolean, manual: Boolean,
+               output: PresetReturnMath.Output?, maxDistance: Double): Decision {
+        if (!held) {
+            wasHeld = false; active = false; arrived = false; stableSince = null
+            message = "Select preset; hold Y to return"
+            return Decision(false, false)
+        }
+        if (!wasHeld) {
+            wasHeld = true
+            active = permitted && !manual && output != null && output.distance <= maxDistance
+            started = now; stableSince = null; arrived = false
+            initialDistance = output?.distance ?: 0.0
+            lastGoodDistance = initialDistance; lastProgress = now
+            bestAngle = abs(output?.angle ?: 0.0)
+            message = if (active) "Returning; release Y to cancel" else "Return unavailable; release Y"
+        }
+        fun cancel(reason: String): Decision {
+            active = false; arrived = false; message = reason
+            return Decision(false, false)
+        }
+        if (!active) return Decision(false, false)
+        if (!permitted || output == null || manual) return cancel("Return cancelled; release Y")
+        if (output.distance > maxDistance || output.distance > initialDistance + 5.0)
+            return cancel("Moving away; release Y and check directions")
+        val inside = output.distance <= 2.0 && abs(output.angle) <= Math.toRadians(3.0)
+        if (arrived) {
+            if (!inside) return cancel("Position moved; release Y and retry")
+            message = "At preset; check CELL and press RB to shoot"
+            return Decision(true, true)
+        }
+        if (now - started >= 8_000_000_000L) return cancel("Return timed out; release Y")
+        if (inside) {
+            if (stableSince == null) stableSince = now
+            if (now - stableSince!! >= 250_000_000L) {
+                arrived = true; message = "At preset; check CELL and press RB to shoot"
+                return Decision(true, true)
+            }
+            message = "Settling"
+            return Decision(true, false)
+        }
+        stableSince = null
+        if (output.distance < lastGoodDistance - 0.5 || abs(output.angle) < bestAngle - Math.toRadians(4.0)) {
+            lastGoodDistance = minOf(lastGoodDistance, output.distance)
+            bestAngle = minOf(bestAngle, abs(output.angle)); lastProgress = now
+        }
+        if (now - lastProgress >= 2_000_000_000L) return cancel("No progress; release Y")
+        message = "Returning; release Y or move sticks to cancel"
+        return Decision(true, false, output)
+    }
 }
 
 /** Separate OpMode: existing Mec BioBuzz StarterBot Teleop stays untouched as fallback. */
@@ -142,6 +241,13 @@ class PinpointTeleOp : OpMode() {
     private var speedStep = 25.0
     private var aimEnabled = false
     private var turnSign = 0
+    private var returnEnabled = false
+    private var forwardSign = 0
+    private var strafeSign = 0
+    private var returnCap = 0.25
+    private var returnRange = 48.0
+    private val returnSession = PresetReturnSession()
+    private var requireBumperRelease = false
     private var previousUp = false
     private var previousDown = false
 
@@ -184,6 +290,11 @@ class PinpointTeleOp : OpMode() {
         speedStep = DriverTuning.SPEED_STEP.takeIf { it.isFinite() && it > 0 } ?: 25.0
         aimEnabled = DriverTuning.ENABLE_REFERENCE_AIM
         turnSign = DriverTuning.TURN_SIGN
+        returnEnabled = DriverTuning.ENABLE_PRESET_RETURN
+        forwardSign = DriverTuning.FORWARD_SIGN
+        strafeSign = DriverTuning.STRAFE_SIGN
+        returnCap = DriverTuning.RETURN_MAX_POWER.takeIf { it.isFinite() }?.coerceIn(0.10, 0.35) ?: 0.25
+        returnRange = DriverTuning.RETURN_MAX_DISTANCE_IN.takeIf { it.isFinite() }?.coerceIn(6.0, 72.0) ?: 48.0
         try {
             // Only the LOCALIZER is created. Never create a second drivetrain or follower here.
             sensor = hardwareMap.get(GoBildaPinpointDriver::class.java, "odomitry")
@@ -206,6 +317,8 @@ class PinpointTeleOp : OpMode() {
     }
 
     override fun start() {
+        // A Y button already held when START is pressed must be released first.
+        if (gamepad1.y) returnSession.update(true, System.nanoTime(), false, false, null, returnRange)
         val saved = MatchPose.takeRecent()
         val practiceStart = DriverTuning.PRACTICE_START_AUTO
         DriverTuning.PRACTICE_START_AUTO = 0 // must explicitly arm again for another test
@@ -270,7 +383,7 @@ class PinpointTeleOp : OpMode() {
     override fun loop() {
         val pose = readPose()
         // One change per press, not 50 changes per second. Change only when not shooting.
-        if (!gamepad1.right_bumper && !gamepad1.left_bumper) {
+        if (!gamepad1.right_bumper && !gamepad1.left_bumper && !gamepad1.y) {
             if (gamepad1.dpad_up && !previousUp) target = (target + speedStep).coerceIn(minTarget, maxTarget)
             if (gamepad1.dpad_down && !previousDown) target = (target - speedStep).coerceIn(minTarget, maxTarget)
         }
@@ -280,7 +393,7 @@ class PinpointTeleOp : OpMode() {
         val strafe = gamepad1.left_stick_x.toDouble()
         val manualTurn = gamepad1.right_stick_x.toDouble()
         val buttons = booleanArrayOf(gamepad1.a, gamepad1.x, gamepad1.b)
-        val idleControls = abs(forward) < 0.08 && abs(strafe) < 0.08 && abs(manualTurn) < 0.08 &&
+        val idleControls = abs(forward) < 0.08 && abs(strafe) < 0.08 && abs(manualTurn) < 0.08 && abs(gamepad1.right_stick_y) < 0.08 &&
             !gamepad1.right_bumper && !gamepad1.left_bumper && !gamepad1.y &&
             !gamepad1.dpad_up && !gamepad1.dpad_down && buttons.count { it } == 1 &&
             abs(gamepad1.right_trigger) < 0.08 && abs(gamepad1.left_trigger) < 0.08
@@ -303,8 +416,30 @@ class PinpointTeleOp : OpMode() {
         val ref = presets.getOrNull(selected)?.pose
         var turn = manualTurn
         var aligned = false
-        val assistRequested = aimEnabled && gamepad1.y && buttons.none { it }
-        if (assistRequested && turnSign in listOf(-1, 1) && pose != null && ref != null &&
+        val assistRequested = !returnEnabled && aimEnabled && gamepad1.y && buttons.none { it }
+        if (returnEnabled) {
+            val manual = abs(forward) >= 0.08 || abs(strafe) >= 0.08 || abs(manualTurn) >= 0.08 ||
+                abs(gamepad1.right_stick_y) >= 0.08
+            val signsReady = forwardSign in listOf(-1, 1) && strafeSign in listOf(-1, 1) && turnSign in listOf(-1, 1)
+            val permitted = signsReady && pose != null && ref != null && buttons.none { it } &&
+                !gamepad1.left_bumper && !gamepad1.dpad_up && !gamepad1.dpad_down
+            val output = if (permitted && pose != null && ref != null)
+                PresetReturnMath.command(pose, ref, forwardSign, strafeSign, turnSign, returnCap) else null
+            val decision = returnSession.update(gamepad1.y, now, permitted, manual, output, returnRange)
+            aligned = decision.ready
+            if (decision.ownsDrive) {
+                val cmd = decision.output
+                mecanumDrive(cmd?.forward ?: 0.0, cmd?.strafe ?: 0.0, cmd?.turn ?: 0.0)
+            } else {
+                // Zero output when Y is held and no manual override is requested.
+                // Manual override is immediate, even if Y remains held.
+                mecanumDrive(if (gamepad1.y && !manual) 0.0 else forward,
+                    if (gamepad1.y && !manual) 0.0 else strafe,
+                    if (gamepad1.y && !manual) 0.0 else manualTurn)
+            }
+            if (gamepad1.y && !aligned && gamepad1.right_bumper) requireBumperRelease = true
+            telemetry.addData("Preset return", if (!signsReady) "Set all three direction signs first" else returnSession.message)
+        } else if (assistRequested && turnSign in listOf(-1, 1) && pose != null && ref != null &&
             abs(forward) < 0.08 && abs(strafe) < 0.08 && abs(manualTurn) < 0.08 &&
             hypot(ref.x()-pose.x(), ref.y()-pose.y()) <= 4.0) {
             val error = PoseFeedback.angleError(ref.heading(), pose.heading())
@@ -313,10 +448,10 @@ class PinpointTeleOp : OpMode() {
             mecanumDrive(0.0, 0.0, turn)
             telemetry.addData("Reference aim", if (aligned) "Heading aligned; driver verifies shot" else "Turning; release Y to cancel")
         } else {
-            // The same robot-centric drive equations as the existing TeleOp.
             mecanumDrive(forward, strafe, turn)
             if (assistRequested) telemetry.addData("Reference aim", "Unavailable; release Y for manual shooting")
         }
+        if (!gamepad1.right_bumper) requireBumperRelease = false
 
         var intakePower = (gamepad1.right_trigger - gamepad1.left_trigger).toDouble()
         when {
@@ -326,7 +461,7 @@ class PinpointTeleOp : OpMode() {
         }
         val actual = launcher.velocity
         // Same threshold concept as original: 1250 target -> 1200 minimum. Y never fires a shot.
-        val canFeed = gamepad1.right_bumper && actual > target - 50.0 && (!(aimEnabled && gamepad1.y) || aligned)
+        val canFeed = gamepad1.right_bumper && actual > target - 50.0 && !requireBumperRelease && (!((returnEnabled || aimEnabled) && gamepad1.y) || aligned)
         windmill.power = if (canFeed) 1.0 else 0.0
         if (canFeed) intakePower += 0.5
         intakePower = intakePower.coerceIn(-1.0, 1.0)
@@ -360,7 +495,7 @@ class PinpointTeleOp : OpMode() {
             }
         }
         telemetry.addData("Preset status", presetMessage)
-        telemetry.addData("Controls", "A/X/B tap: recall; hold 2s: save; D-pad: speed; RB: shoot")
+        telemetry.addData("Controls", "A/X/B recall or hold 2s save; Y return (if enabled); RB shoot")
         telemetry.update()
     }
 

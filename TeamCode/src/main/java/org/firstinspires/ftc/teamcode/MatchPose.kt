@@ -37,9 +37,9 @@ object GoalTuning {
     @JvmField var GOAL_Y_INCHES = 0.0
 }
 
-/** In-memory only. Never use a previous match's saved coordinates to control the robot. */
+/** In-memory, single-use handoff. New autonomous clears it; no time limit. */
 internal object MatchPose {
-    data class Snapshot(val pose: Pose, val autoName: String, val savedAtNanos: Long)
+    data class Snapshot(val pose: Pose, val autoName: String)
     private var latest: Snapshot? = null
 
     @Synchronized fun clear() { latest = null }
@@ -50,13 +50,13 @@ internal object MatchPose {
             return
         }
         // Copy the measurements; do not retain a possibly mutable library object.
-        latest = Snapshot(Pose(pose.x(), pose.y(), pose.heading()), autoName, System.nanoTime())
+        latest = Snapshot(Pose(pose.x(), pose.y(), pose.heading()), autoName)
     }
 
     @Synchronized fun takeRecent(): Snapshot? {
         val saved = latest
         latest = null // A handoff can be consumed only once.
-        return saved?.takeIf { System.nanoTime() - it.savedAtNanos in 0L..30_000_000_000L }
+        return saved // Keep the last valid pose regardless of transition delay.
     }
 }
 
