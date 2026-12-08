@@ -65,8 +65,8 @@ class BioBuzzStarterbotTeleopMecanum : OpMode() {
      * in the launch() function to only run the windmill servo when the motor is spinning fast
      * enough to make a successful throw.
      */
-    val LAUNCHER_TARGET_VELOCITY: Double = 1200.0
-    val LAUNCHER_MIN_VELOCITY: Int = 1250
+    val LAUNCHER_TARGET_VELOCITY: Double = 1250.0
+    val LAUNCHER_MIN_VELOCITY: Int = 1200
 
 
     /*
@@ -276,16 +276,21 @@ class BioBuzzStarterbotTeleopMecanum : OpMode() {
          * add some power to the intake power. This can sometimes help dislodge stuck elements from
          * inside the hopper.
          */
-        if (gamepad1.right_bumper && launcher!!.getVelocity() > LAUNCHER_MIN_VELOCITY) {
+        if (gamepad1.right_bumper) {
+            launcher!!.setVelocity(LAUNCHER_TARGET_VELOCITY)
+        } else if (gamepad1.left_bumper) {
+            launcher!!.setVelocity(-600.0)
+        } else {
+            launcher!!.setVelocity(0.0)
+        }
+
+        if (gamepad1.right_bumper &&
+            launcher!!.getVelocity() > LAUNCHER_MIN_VELOCITY
+        ) {
             windmillServo!!.setPower(1.0)
             intakePower += 0.5
         } else {
             windmillServo!!.setPower(0.0)
-        }
-        if (gamepad1.left_bumper) {
-            launcher!!.setVelocity(-600.toDouble())
-        } else {
-            launcher!!.setVelocity(0.0)
         }
     }
 }
