@@ -65,8 +65,8 @@ class BioBuzzStarterbotTeleopMecanum : OpMode() {
      * in the launch() function to only run the windmill servo when the motor is spinning fast
      * enough to make a successful throw.
      */
-    val LAUNCHER_TARGET_VELOCITY: Double = 375.0
-    val LAUNCHER_MIN_VELOCITY: Int = 320
+    val LAUNCHER_TARGET_VELOCITY: Double = 1200.0
+    val LAUNCHER_MIN_VELOCITY: Int = 1250
 
 
     /*
@@ -90,12 +90,11 @@ class BioBuzzStarterbotTeleopMecanum : OpMode() {
                  * Initialize the hardware variables. Note that the strings used here as parameters
                  * to 'get' must correspond to the names assigned during the robot configuration
                  * step.
-                 */
-
+         */
         leftFrontDrive = hardwareMap.get<DcMotor?>(DcMotor::class.java, "left_front_drive")
         rightFrontDrive = hardwareMap.get<DcMotor?>(DcMotor::class.java, "right_front_drive")
         leftBackDrive = hardwareMap.get<DcMotor?>(DcMotor::class.java, "left_back_drive")
-        rightBackDrive = hardwareMap.get<DcMotor?>(DcMotor::class.java, "SSS")
+        rightBackDrive = hardwareMap.get<DcMotor?>(DcMotor::class.java, "right_back_drive")
         intake = hardwareMap.get<DcMotor?>(DcMotor::class.java, "intake")
         launcher = hardwareMap.get<DcMotorEx?>(DcMotorEx::class.java, "launcher")
         windmillServo = hardwareMap.get<CRServo?>(CRServo::class.java, "windmillServo")
@@ -282,6 +281,11 @@ class BioBuzzStarterbotTeleopMecanum : OpMode() {
             intakePower += 0.5
         } else {
             windmillServo!!.setPower(0.0)
+        }
+        if (gamepad1.left_bumper) {
+            launcher!!.setVelocity(-600.toDouble())
+        } else {
+            launcher!!.setVelocity(0.0)
         }
     }
 }

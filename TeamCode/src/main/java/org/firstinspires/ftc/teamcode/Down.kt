@@ -22,10 +22,10 @@ import org.firstinspires.ftc.vision.apriltag.AprilTagProcessor
 class AutoPath : LinearOpMode() {
     companion object {
         // Tune these on the robot. Velocity is encoder ticks/second; servo power is -1 to 1.
-        private const val LAUNCHER_VELOCITY = 375.0
+        private const val LAUNCHER_VELOCITY = 1505.0
         private const val SPIN_UP_SECONDS = 10.0
-        private const val REQUIRED_TAG_COUNT = 4
-        private const val WINDMILL_POWER = 1.0
+        private const val REQUIRED_TAG_COUNT = 2
+        private const val WINDMILL_POWER = -1.0
         // Calibrate this time to feed four balls; a continuous servo cannot count balls.
         private const val WINDMILL_SECONDS = 5.0
         private const val WEBCAM_NAME = "Webcam 1"
@@ -53,8 +53,8 @@ class AutoPath : LinearOpMode() {
             Scheduler.reset()
             val follower = Constants.create(hardwareMap)
             val poses = PoseFactory.degrees()
-            val start = poses.of(61.4652, 131.2036, 90.0)
-            val parking = poses.of(14.7737, 117.7397, 90.0)
+            val start = poses.of(61.4652, 131.2036, -90.0)
+            val parking = poses.of(14.7737, 117.7397, -90.0)
             follower.setPose(start)
             follower.update()
 
