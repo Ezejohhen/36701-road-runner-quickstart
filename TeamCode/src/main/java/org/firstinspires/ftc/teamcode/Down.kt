@@ -1,107 +1,77 @@
 ﻿package org.firstinspires.ftc.teamcode
 
+import com.acmerobotics.dashboard.FtcDashboard
+import com.acmerobotics.dashboard.config.Config
+import com.acmerobotics.dashboard.telemetry.MultipleTelemetry
 import com.pedropathing.api.Paths
 import com.pedropathing.api.PoseFactory
+import com.pedropathing.follower.Follower
 import com.pedropathing.ivy.Scheduler
 import com.pedropathing.ivy.Scheduler.schedule
 import com.pedropathing.ivy.pedro.PedroCommands.follow
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode
-import com.qualcomm.robotcore.hardware.CRServo
-import com.qualcomm.robotcore.hardware.DcMotor
-import com.qualcomm.robotcore.hardware.DcMotorEx
-import com.qualcomm.robotcore.hardware.DcMotorSimple
-import com.qualcomm.robotcore.hardware.PIDFCoefficients
-import com.qualcomm.robotcore.util.ElapsedTime
-import org.firstinspires.ftc.robotcore.external.hardware.camera.WebcamName
 import org.firstinspires.ftc.teamcode.pedro.Constants
-import org.firstinspires.ftc.vision.VisionPortal
-import org.firstinspires.ftc.vision.apriltag.AprilTagProcessor
+
+/** Edit in FTC Dashboard BEFORE INIT, then save proven values here for competition. */
+@Config
+object DownTuning {
+    @JvmField var LAUNCHER_VELOCITY = 1505.0
+    @JvmField var LAUNCHER_P = 40.0
+    @JvmField var LAUNCHER_I = 0.0
+    @JvmField var LAUNCHER_D = 0.0
+    @JvmField var LAUNCHER_F = 12.5
+    @JvmField var SPIN_UP_SECONDS = 10.0
+    @JvmField var REQUIRED_TAG_COUNT = 2
+    @JvmField var WINDMILL_POWER = -1.0
+    @JvmField var WINDMILL_SECONDS = 5.0
+    // Proposed starting tolerance, in encoder ticks/sec. Verify actual velocity on the robot.
+    @JvmField var VELOCITY_TOLERANCE = 75.0
+    @JvmField var SHOOT_ENABLED = true
+    @JvmField var PAUSE_FEED_ON_SPEED_DROP = false
+    // Leave off until Pedro's Pose, Line and Hold tests all pass.
+    @JvmField var HOLD_SHOOTING_POSE = false
+}
 
 @Autonomous(name = "Down", group = "Autonomous")
 class AutoPath : LinearOpMode() {
-    companion object {
-        // Tune these on the robot. Velocity is encoder ticks/second; servo power is -1 to 1.
-        private const val LAUNCHER_VELOCITY = 1505.0
-        private const val SPIN_UP_SECONDS = 10.0
-        private const val REQUIRED_TAG_COUNT = 2
-        private const val WINDMILL_POWER = -1.0
-        // Calibrate this time to feed four balls; a continuous servo cannot count balls.
-        private const val WINDMILL_SECONDS = 5.0
-        private const val WEBCAM_NAME = "Webcam 1"
-        private const val WINDMILL_NAME = "windmillServo"
-    }
-
     override fun runOpMode() {
-        val launcher = hardwareMap.get(DcMotorEx::class.java, "launcher")
-        val windmill = hardwareMap.get(CRServo::class.java, WINDMILL_NAME)
-        var portal: VisionPortal? = null
+        MatchPose.clear()
+        telemetry = MultipleTelemetry(telemetry, FtcDashboard.getInstance().telemetry)
+        val poses = PoseFactory.degrees()
+        // Team's existing coordinates and heading; unchanged.
+        val start = poses.of(61.4652, 131.2036, -90.0)
+        val parking = poses.of(14.7737, 117.7397, -90.0)
+        val holdWhileShooting = DownTuning.HOLD_SHOOTING_POSE
+        val shooter = if (DownTuning.SHOOT_ENABLED) AutoShooter(this,
+            AutoShotSettings.fromDashboard(DownTuning.LAUNCHER_VELOCITY,
+                DownTuning.SPIN_UP_SECONDS, DownTuning.WINDMILL_SECONDS)) else null
+        var activeFollower: Follower? = null
         try {
-            launcher.power = 0.0
-            launcher.mode = DcMotor.RunMode.RUN_USING_ENCODER
-            launcher.setPIDFCoefficients(DcMotor.RunMode.RUN_USING_ENCODER, PIDFCoefficients(40.0, 0.0, 0.0, 12.5))
-            // Match the direction used by the students' autonomous routine.
-            windmill.direction = DcMotorSimple.Direction.FORWARD
-            windmill.power = 0.0
-
-            val aprilTag = AprilTagProcessor.Builder().build()
-            portal = VisionPortal.Builder()
-                .setCamera(hardwareMap.get(WebcamName::class.java, WEBCAM_NAME))
-                .addProcessor(aprilTag)
-                .build()
-
             Scheduler.reset()
             val follower = Constants.create(hardwareMap)
-            val poses = PoseFactory.degrees()
-            val start = poses.of(61.4652, 131.2036, -90.0)
-            val parking = poses.of(14.7737, 117.7397, -90.0)
+            activeFollower = follower
             follower.setPose(start)
             follower.update()
-
-            telemetry.addData("Status", "Ready; camera initializing")
+            val tracker = AutoPoseTracker(follower, hardwareMap, telemetry, "Down")
+            shooter?.prepare()
+            telemetry.addData("Status", "Place at Down start; keep still")
+            tracker.showInit()
             telemetry.update()
             waitForStart()
             if (!opModeIsActive()) return
-
-            launcher.setVelocity(LAUNCHER_VELOCITY)
-            val timer = ElapsedTime()
-            while (opModeIsActive() && timer.seconds() < SPIN_UP_SECONDS) {
-                follower.update()
-                telemetry.addData("Status", "Spinning up")
-                telemetry.addData("Seconds remaining", "%.1f", SPIN_UP_SECONDS - timer.seconds())
-                telemetry.addData("Tags visible", aprilTag.detections.size)
-                telemetry.addData("Launcher velocity", launcher.velocity)
-                telemetry.update()
-                sleep(20)
-            }
+            // Physical placement must match the start; this establishes the field origin.
+            tracker.begin(start)
+            if (shooter != null && holdWhileShooting) follower.hold(start)
+            val shotResult = shooter?.shoot { tracker.update() } ?: "Shooting disabled"
             if (!opModeIsActive()) return
-
-            // Decide once, after spin-up, using the number of distinct visible tags.
-            val tagsVisible = portal.cameraState == VisionPortal.CameraState.STREAMING &&
-                aprilTag.detections.map { it.id }.distinct().size >= REQUIRED_TAG_COUNT
-            if (tagsVisible) {
-                windmill.power = WINDMILL_POWER
-                timer.reset()
-                while (opModeIsActive() && timer.seconds() < WINDMILL_SECONDS) {
-                    follower.update()
-                    telemetry.addData("Status", "Four tags visible: feeding balls")
-                    telemetry.addData("Launcher velocity", launcher.velocity)
-                    telemetry.update()
-                    sleep(20)
-                }
-            }
-            windmill.power = 0.0
-            launcher.setVelocity(0.0)
-            if (!opModeIsActive()) return
-
+            // Keep the students' original path and heading. No new route is assumed safe.
             schedule(follow(follower, Paths.line(start, parking).constant(parking)))
             while (opModeIsActive()) {
-                follower.update()
+                tracker.update()
                 Scheduler.execute()
-                telemetry.addData("Status", if (tagsVisible) "Shots complete: parking" else "Fewer than four tags: parking")
-                telemetry.addData("x", follower.pose().x())
-                telemetry.addData("y", follower.pose().y())
-                telemetry.addData("heading", follower.pose().heading())
+                telemetry.addData("Status", "Parking / holding end")
+                telemetry.addData("Shot result", shotResult)
                 if (follower.currentPath() != null) {
                     telemetry.addData("Distance remaining", follower.distanceToEndpoint())
                     telemetry.addData("Path number", follower.pathIndex())
@@ -109,10 +79,16 @@ class AutoPath : LinearOpMode() {
                 telemetry.update()
                 sleep(20)
             }
+        } catch (e: LocalizationFault) {
+            MatchPose.clear()
+            telemetry.addData("STOPPED", e.message)
+            telemetry.update()
+        } catch (e: RuntimeException) {
+            // A failed run cannot be a trusted position handoff. Preserve the SDK error.
+            MatchPose.clear()
+            throw e
         } finally {
-            windmill.power = 0.0
-            launcher.power = 0.0
-            portal?.close()
+            try { activeFollower?.let { AutoPoseTracker.stop(it) } } finally { shooter?.close() }
         }
     }
 }
