@@ -108,10 +108,10 @@ class BioBuzzStarterbotTeleopMecanum : OpMode() {
          * Note: The settings here assume direct drive on left and right wheels. Gear
          * Reduction or 90 Deg drives may require direction flips
          */
-        leftFrontDrive!!.direction = DcMotorSimple.Direction.FORWARD
-        rightFrontDrive!!.direction = DcMotorSimple.Direction.REVERSE
-        leftBackDrive!!.direction = DcMotorSimple.Direction.FORWARD
-        rightBackDrive!!.direction = DcMotorSimple.Direction.REVERSE
+        leftFrontDrive!!.direction = DcMotorSimple.Direction.REVERSE
+        rightFrontDrive!!.direction = DcMotorSimple.Direction.FORWARD
+        leftBackDrive!!.direction = DcMotorSimple.Direction.REVERSE
+        rightBackDrive!!.direction = DcMotorSimple.Direction.FORWARD
 
         /*
          * Setting zeroPowerBehavior to BRAKE enables a "brake mode". This causes the motor to

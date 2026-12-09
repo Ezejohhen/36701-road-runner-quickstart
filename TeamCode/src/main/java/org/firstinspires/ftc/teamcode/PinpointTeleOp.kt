@@ -263,10 +263,10 @@ class PinpointTeleOp : OpMode() {
         windmill = hardwareMap.get(CRServo::class.java, "windmillServo")
         leftIntake = hardwareMap.get(CRServo::class.java, "left_intake_servo")
         rightIntake = hardwareMap.get(CRServo::class.java, "right_intake_servo")
-        lf.direction = DcMotorSimple.Direction.FORWARD
-        rf.direction = DcMotorSimple.Direction.REVERSE
-        lb.direction = DcMotorSimple.Direction.FORWARD
-        rb.direction = DcMotorSimple.Direction.REVERSE
+        lf.direction = DcMotorSimple.Direction.REVERSE
+        rf.direction = DcMotorSimple.Direction.FORWARD
+        lb.direction = DcMotorSimple.Direction.REVERSE
+        rb.direction = DcMotorSimple.Direction.FORWARD
         listOf(lf, rf, lb, rb, intake).forEach {
             it.zeroPowerBehavior = DcMotor.ZeroPowerBehavior.BRAKE
             it.power = 0.0
