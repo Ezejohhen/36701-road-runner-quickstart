@@ -12,6 +12,7 @@ import com.pedropathing.ivy.pedro.PedroCommands.follow
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode
 import org.firstinspires.ftc.teamcode.pedro.Constants
+import com.pedropathing.ivy.groups.Groups.sequential
 
 /** Edit in FTC Dashboard BEFORE INIT, then save proven values here for competition. */
 @Config
@@ -40,8 +41,9 @@ class AutoPath : LinearOpMode() {
         telemetry = MultipleTelemetry(telemetry, FtcDashboard.getInstance().telemetry)
         val poses = PoseFactory.degrees()
         // Team's existing coordinates and heading; unchanged.
-        val start = poses.of(61.4652, 131.2036, -90.0)
-        val parking = poses.of(14.7737, 117.7397, -90.0)
+        val start = poses.of(61.4652, 131.2036, 90.0)
+        val waypoint = poses.of(54.46, 122.02, 90.0)
+        val parking = poses.of(13.34, 119.25, 90.0)
         val holdWhileShooting = DownTuning.HOLD_SHOOTING_POSE
         val shooter = if (DownTuning.SHOOT_ENABLED) AutoShooter(this,
             AutoShotSettings.fromDashboard(DownTuning.LAUNCHER_VELOCITY,
@@ -66,7 +68,7 @@ class AutoPath : LinearOpMode() {
             val shotResult = shooter?.shoot { tracker.update() } ?: "Shooting disabled"
             if (!opModeIsActive()) return
             // Keep the students' original path and heading. No new route is assumed safe.
-            schedule(follow(follower, Paths.line(start, parking).constant(parking)))
+            schedule(sequential(follow(follower, Paths.line(start, waypoint).constant(waypoint)), follow(follower, Paths.line(waypoint, parking).constant(parking))))
             while (opModeIsActive()) {
                 tracker.update()
                 Scheduler.execute()
