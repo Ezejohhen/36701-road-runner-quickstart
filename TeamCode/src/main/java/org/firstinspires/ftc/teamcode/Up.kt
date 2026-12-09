@@ -25,17 +25,17 @@ object UpTuning {
     @JvmField var WINDMILL_SECONDS = 5.0
     @JvmField var HOLD_SHOOTING_POSE = false
     // Only change if the robot is physically placed at this heading before INIT.
-    @JvmField var START_HEADING_DEGREES = -90.0
+    @JvmField var START_HEADING_DEGREES = 90.0
 }
 
 @Autonomous(name = "UP", group = "Autonomous")
 class UpAutonomous : LinearOpMode() {
     private lateinit var follower: Follower
     private val poseFactory = PoseFactory.degrees()
-    private val path1 = poseFactory.of(57.8316, 35.0495, -90.0)
-    private val point2 = poseFactory.of(14.2345, 37.1768, -90.0)
-    private val point3 = poseFactory.of(20.309, 85.0934, -90.0)
-    private val point4 = poseFactory.of(13.4739, 93.8444, -90.0)
+    private val path1 = poseFactory.of(57.8316, 35.0495, 90.0)
+    private val point2 = poseFactory.of(14.2345, 37.1768, 90.0)
+    private val point3 = poseFactory.of(20.309, 85.0934, 90.0)
+    private val point4 = poseFactory.of(13.4739, 93.8444, 90.0)
 
     private fun autoRoutine(first: Path): Command = sequential(
         follow(follower, first),
@@ -47,7 +47,7 @@ class UpAutonomous : LinearOpMode() {
     override fun runOpMode() {
         MatchPose.clear()
         telemetry = MultipleTelemetry(telemetry, FtcDashboard.getInstance().telemetry)
-        val startHeading = UpTuning.START_HEADING_DEGREES.takeIf { it.isFinite() } ?: -90.0
+        val startHeading = UpTuning.START_HEADING_DEGREES.takeIf { it.isFinite() } ?: 90.0
         val start = poseFactory.of(57.0, 3.9605, startHeading)
         val holdWhileShooting = UpTuning.HOLD_SHOOTING_POSE
         val shooter = if (UpTuning.SHOOT_AT_START) AutoShooter(this,
@@ -71,7 +71,7 @@ class UpAutonomous : LinearOpMode() {
             val shotResult = shooter?.shoot { tracker.update() } ?: "Shooting disabled"
             if (!opModeIsActive()) return
             // Original path when heading is -90; interpolate only if a different start was chosen.
-            val first = if (startHeading == -90.0) line(start, path1).constant(path1)
+            val first = if (startHeading == 90.0) line(start, path1).constant(path1)
                 else line(start, path1).linear(start, path1)
             schedule(autoRoutine(first))
             while (opModeIsActive()) {
