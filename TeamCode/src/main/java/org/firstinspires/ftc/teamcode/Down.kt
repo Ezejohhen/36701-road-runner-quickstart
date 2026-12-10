@@ -17,18 +17,18 @@ import com.pedropathing.ivy.groups.Groups.sequential
 /** Edit in FTC Dashboard BEFORE INIT, then save proven values here for competition. */
 @Config
 object DownTuning {
-    @JvmField var LAUNCHER_VELOCITY = 1505.0
+    @JvmField var LAUNCHER_VELOCITY = 1600.0
     @JvmField var LAUNCHER_P = 40.0
     @JvmField var LAUNCHER_I = 0.0
     @JvmField var LAUNCHER_D = 0.0
-    @JvmField var LAUNCHER_F = 12.5
+    @JvmField var LAUNCHER_F = 15.0
     @JvmField var SPIN_UP_SECONDS = 10.0
     @JvmField var REQUIRED_TAG_COUNT = 2
     @JvmField var WINDMILL_POWER = -1.0
     @JvmField var WINDMILL_SECONDS = 5.0
     // Proposed starting tolerance, in encoder ticks/sec. Verify actual velocity on the robot.
-    @JvmField var VELOCITY_TOLERANCE = 75.0
-    @JvmField var SHOOT_ENABLED = true
+    @JvmField var VELOCITY_TOLERANCE = 150.0
+    @JvmField var SHOOT_ENABLED = false
     @JvmField var PAUSE_FEED_ON_SPEED_DROP = false
     // Leave off until Pedro's Pose, Line and Hold tests all pass.
     @JvmField var HOLD_SHOOTING_POSE = false

@@ -84,18 +84,18 @@ object DriverTuning {
     @JvmField var MIN_TARGET = 1000.0
     @JvmField var MAX_TARGET = 1700.0
     // V4 return-to-preset: disabled until all three direction tests pass.
-    @JvmField var ENABLE_PRESET_RETURN = false
+    @JvmField var ENABLE_PRESET_RETURN = true
     // +1 if positive manual forward increases robot-local X; otherwise -1.
-    @JvmField var FORWARD_SIGN = 0
+    @JvmField var FORWARD_SIGN = 1
     // +1 if positive manual strafe increases robot-local Y (left); otherwise -1.
-    @JvmField var STRAFE_SIGN = 0
-    @JvmField var RETURN_MAX_POWER = 0.25
-    @JvmField var RETURN_MAX_DISTANCE_IN = 48.0
+    @JvmField var STRAFE_SIGN = -1
+    @JvmField var RETURN_MAX_POWER = 0.75
+    @JvmField var RETURN_MAX_DISTANCE_IN = 96.0
     // V3 heading-only assist remains available when preset return is OFF.
     @JvmField var ENABLE_REFERENCE_AIM = false
     // Set +1 if positive right-stick X increases Pedro heading; -1 if it decreases.
     // Zero deliberately prevents automatic turning until the sign has been tested.
-    @JvmField var TURN_SIGN = 0
+    @JvmField var TURN_SIGN = -1
     // Practice only: one-shot known field start when running TeleOp without autonomous.
     // Place robot at the exact chosen pose; consumed at START. Never use to guess position.
     @JvmField var PRACTICE_START_AUTO = 0 // 0 = off, 1 = Down start, 2 = UP start
@@ -293,8 +293,8 @@ class PinpointTeleOp : OpMode() {
         returnEnabled = DriverTuning.ENABLE_PRESET_RETURN
         forwardSign = DriverTuning.FORWARD_SIGN
         strafeSign = DriverTuning.STRAFE_SIGN
-        returnCap = DriverTuning.RETURN_MAX_POWER.takeIf { it.isFinite() }?.coerceIn(0.10, 0.35) ?: 0.25
-        returnRange = DriverTuning.RETURN_MAX_DISTANCE_IN.takeIf { it.isFinite() }?.coerceIn(6.0, 72.0) ?: 48.0
+        returnCap = DriverTuning.RETURN_MAX_POWER.takeIf { it.isFinite() }?.coerceIn(0.10, 1.0) ?: 0.25
+        returnRange = DriverTuning.RETURN_MAX_DISTANCE_IN.takeIf { it.isFinite() }?.coerceIn(6.0, 92.0) ?: 48.0
         try {
             // Only the LOCALIZER is created. Never create a second drivetrain or follower here.
             sensor = hardwareMap.get(GoBildaPinpointDriver::class.java, "odomitry")

@@ -26,15 +26,26 @@ internal data class AutoShotSettings(
     fun valid(): Boolean = velocity.isFinite() && velocity > 0 &&
         spinUpSeconds in 0.0..20.0 && feedSeconds in 0.1..20.0 &&
         spinUpSeconds + feedSeconds <= 20.0 && power in -1.0..1.0 && power != 0.0 &&
-        requiredTags > 0 && speedTolerance.isFinite() && speedTolerance >= 0 &&
+        requiredTags >= 0 && speedTolerance.isFinite() && speedTolerance >= 0 &&
         speedTolerance < velocity && listOf(p, i, d, f).all { it.isFinite() && it >= 0 }
 
     companion object {
-        fun fromDashboard(velocity: Double, spinUp: Double, feed: Double) = AutoShotSettings(
-            velocity, spinUp, feed, DownTuning.WINDMILL_POWER, DownTuning.REQUIRED_TAG_COUNT,
-            DownTuning.VELOCITY_TOLERANCE, DownTuning.PAUSE_FEED_ON_SPEED_DROP,
-            DownTuning.LAUNCHER_P, DownTuning.LAUNCHER_I,
-            DownTuning.LAUNCHER_D, DownTuning.LAUNCHER_F)
+        fun fromDashboard(
+            velocity: Double,
+            spinUp: Double,
+            feed: Double,
+            requiredTags: Int = DownTuning.REQUIRED_TAG_COUNT
+        ) = AutoShotSettings(
+            velocity, spinUp, feed,
+            DownTuning.WINDMILL_POWER,
+            requiredTags,
+            DownTuning.VELOCITY_TOLERANCE,
+            DownTuning.PAUSE_FEED_ON_SPEED_DROP,
+            DownTuning.LAUNCHER_P,
+            DownTuning.LAUNCHER_I,
+            DownTuning.LAUNCHER_D,
+            DownTuning.LAUNCHER_F
+        )
     }
 }
 
@@ -94,6 +105,7 @@ internal class AutoShooter(private val op: LinearOpMode, private val settings: A
         val motor = launcher ?: return failure
         val feeder = windmill ?: return failure
         val timer = ElapsedTime()
+        var lastValidTagTime = -100.0
         try {
             if (!op.opModeIsActive()) return "Stopped"
             motor.setVelocity(settings.velocity)
@@ -102,7 +114,13 @@ internal class AutoShooter(private val op: LinearOpMode, private val settings: A
                 updatePose()
                 op.telemetry.addData("Status", "Spinning up")
                 op.telemetry.addData("Seconds remaining", "%.1f", settings.spinUpSeconds - timer.seconds())
-                op.telemetry.addData("Distinct tags", visibleTags())
+                val currentTags = visibleTags()
+                if (currentTags >= settings.requiredTags) {
+                    lastValidTagTime = timer.seconds()
+                }
+                op.telemetry.addData("Distinct tags", currentTags)
+                op.telemetry.addData("Last valid tags (sec ago)",
+                    timer.seconds() - lastValidTagTime)
                 op.telemetry.addData("Launcher target", settings.velocity)
                 op.telemetry.addData("Launcher actual", motor.velocity)
                 op.telemetry.update()
@@ -110,7 +128,10 @@ internal class AutoShooter(private val op: LinearOpMode, private val settings: A
             }
             if (!op.opModeIsActive()) return "Stopped"
             val count = visibleTags()
-            if (count < settings.requiredTags) return "No shot: $count/${settings.requiredTags} tags"
+            if (count < settings.requiredTags &&
+                timer.seconds() - lastValidTagTime > 2.0) {
+                return "No shot: No recent valid tags"
+            }
             if (!atSpeed(motor.velocity)) return "No shot: flywheel outside velocity tolerance"
 
             // Keep the original wall-clock feed window. Optional recovery pauses must be tested.
