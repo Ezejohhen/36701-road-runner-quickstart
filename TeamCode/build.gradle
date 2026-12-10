@@ -35,12 +35,16 @@ repositories {
         url = 'https://maven.brott.dev/'
     }
 }
-
+configurations.configureEach {
+    exclude group: 'com.acmerobotics.dashboard'
+}
 dependencies {
     implementation project(':FtcRobotController')
 
-    implementation "com.acmerobotics.roadrunner:ftc:0.1.25"
+    implementation("com.acmerobotics.roadrunner:ftc:0.1.25") {
+        exclude group: 'com.acmerobotics.dashboard', module: 'dashboard'
+    }
     implementation "com.acmerobotics.roadrunner:core:1.0.1"
     implementation "com.acmerobotics.roadrunner:actions:1.0.1"
-    implementation "com.acmerobotics.dashboard:dashboard:0.5.1"
+    implementation 'com.acmerobotics.slothboard:dashboard:0.3.2+0.6.0'
 }
