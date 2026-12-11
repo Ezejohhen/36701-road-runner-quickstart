@@ -288,7 +288,7 @@ class BioBuzzStarterbotTeleopMecanum : OpMode() {
             launcher!!.getVelocity() > LAUNCHER_MIN_VELOCITY
         ) {
             windmillServo!!.setPower(1.0)
-            intakePower += 0.5
+            intakePower = -0.5
         } else {
             windmillServo!!.setPower(0.0)
         }

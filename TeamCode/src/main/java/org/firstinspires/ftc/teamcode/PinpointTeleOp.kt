@@ -29,14 +29,15 @@ import kotlin.math.hypot
 @Config
 object DriverTuning {
     @JvmField var LAUNCHER_VELOCITY = 1250.0
-    @JvmField var SPEED_STEP = 25.0
+    @JvmField var SPEED_STEP = 10.0
     @JvmField var MIN_TARGET = 1000.0
-    @JvmField var MAX_TARGET = 1700.0
-    @JvmField var LAUNCHER_P = 40.0
+    @JvmField var MAX_TARGET = 2000.0
+    @JvmField var LAUNCHER_P = 456.0
     @JvmField var LAUNCHER_I = 0.0
     @JvmField var LAUNCHER_D = 0.0
     @JvmField var LAUNCHER_F = 15.0
     @JvmField var FEED_VELOCITY_SHORTFALL = 150.0
+    @JvmField var INTAKE_REVERSE_VELOCITY = 200.0
     @JvmField var ENABLE_PRESET_RETURN = true
     // Fraction of Pedro's calibrated maximum PATH speed, not motor power.
     @JvmField var RETURN_MAX_POWER = 0.75
@@ -408,13 +409,16 @@ class PinpointTeleOp : OpMode() {
         when {
             gamepad1.right_bumper -> launcher.setVelocity(target)
             gamepad1.left_bumper -> launcher.setVelocity(-600.0)
+            intakePower > 0.05 -> launcher.setVelocity(
+                -DriverTuning.INTAKE_REVERSE_VELOCITY
+            )
             else -> launcher.setVelocity(0.0)
         }
         val actual = launcher.velocity
         val canFeed = gamepad1.right_bumper && actual.isFinite() && actual >= target-shortfall &&
             !requireBumperRelease && (!held || (returning && arrived))
         windmill.power = if (canFeed) 1.0 else 0.0
-        if (canFeed) intakePower += 0.5
+        if (canFeed) intakePower = -1.0
         intakePower = intakePower.coerceIn(-1.0,1.0)
         intake.power = intakePower; leftIntake.power = intakePower; rightIntake.power = intakePower
         telemetry.addData("Target (ticks/sec)", "%.0f", target)
