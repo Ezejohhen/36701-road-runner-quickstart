@@ -4,6 +4,13 @@ import com.acmerobotics.dashboard.config.Config
 import com.pedropathing.math.Pose
 import com.pedropathing.drivetrain.DrivePowers
 import com.pedropathing.follower.Follower
+import com.pedropathing.algorithm.Foresight
+import com.pedropathing.revhub.drivetrains.Mecanum
+import com.pedropathing.revhub.localizers.PinpointLocalizer
+import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode
+import com.qualcomm.robotcore.util.RobotLog
+import org.firstinspires.ftc.teamcode.pedro.Constants
+import kotlin.math.abs
 import com.qualcomm.hardware.gobilda.GoBildaPinpointDriver
 import com.qualcomm.robotcore.hardware.HardwareMap
 import org.firstinspires.ftc.robotcore.external.Telemetry
@@ -120,38 +127,125 @@ internal class AutoPoseTracker(
     private val name: String
 ) {
     private val sensor = hardwareMap.get(GoBildaPinpointDriver::class.java, "odomitry")
+    // Reuse the V6 TeleOp adapter: Pedro sees the exact sample we validated.
+    private val localizer = follower.localizer as SampledLocalizer
+    private var lastGood: Pose? = null
+    private var lastGoodTime = 0L
+    private var faultCount = 0
+    private var lastFault = "None"
 
     fun showInit() {
+        sample()
         telemetry.addData("Pinpoint", sensor.deviceStatus)
         PoseFeedback.show(telemetry, follower.pose(), true)
     }
 
-    private fun checkReady() {
-        val status = sensor.deviceStatus
+    private fun sample(): GoBildaPinpointDriver.DeviceStatus {
+        try {
+            localizer.sample()
+            return sensor.deviceStatus
+        } catch (e: RuntimeException) {
+            throw LocalizationFault("Pinpoint read exception: ${e.message ?: e.javaClass.simpleName}")
+        }
+    }
+
+    private fun checkReady(status: GoBildaPinpointDriver.DeviceStatus) {
         if (status != GoBildaPinpointDriver.DeviceStatus.READY)
             throw LocalizationFault("Pinpoint not READY: $status")
-        if (!PoseFeedback.valid(follower.pose())) throw LocalizationFault("Invalid Pinpoint pose")
+        val v = localizer.velocity()
+        if (!PoseFeedback.valid(follower.pose()) || !v.vx.isFinite() ||
+            !v.vy.isFinite() || !v.omega.isFinite())
+            throw LocalizationFault("Invalid Pinpoint pose/velocity")
     }
 
     fun begin(start: Pose) {
-        // Refresh before trusting a stored status, while the follower is still idle.
-        follower.update()
-        checkReady()
+        // Start anchoring stays strict; never guess a field origin.
+        checkReady(sample())
         follower.setPose(start)
         update()
     }
 
-    fun update() {
-        checkReady()
-        follower.update()
-        checkReady()
+    private fun acceptSample() {
         val pose = follower.pose()
+        lastGood = Pose(pose.x(), pose.y(), pose.heading())
+        lastGoodTime = System.nanoTime()
+        // Same Pedro follower, algorithm, drivetrain and scheduler as before.
+        // Its Localizer.update() is a no-op because sample() already ran.
+        follower.update()
         MatchPose.save(pose, name)
         telemetry.addData("Pinpoint", sensor.deviceStatus)
+        telemetry.addData("Auto recovered faults", faultCount)
+        telemetry.addData("Last auto fault", lastFault)
         PoseFeedback.show(telemetry, pose, true)
     }
 
+    // Keep shooting/startup strict: no waiting with the feeder running.
+    fun update() {
+        checkReady(sample())
+        acceptSample()
+    }
+
+    // Only the driving phase is eligible for bounded bad-read recovery.
+    // No follower/scheduler update or drive command uses the rejected sample.
+    fun updateDriving(op: LinearOpMode) {
+        var status = sample()
+        if (status == GoBildaPinpointDriver.DeviceStatus.READY) {
+            checkReady(status)
+            acceptSample()
+            return
+        }
+        follower.drivetrain.stop(true)
+        MatchPose.clear()
+        if (status.name != "FAULT_BAD_READ") checkReady(status)
+        val previous = lastGood ?: throw LocalizationFault("Bad read without a valid prior pose")
+        val deadline = lastGoodTime + 250_000_000L
+        faultCount++
+        lastFault = status.name
+        RobotLog.ww("BioBuzzAuto", "$name: $lastFault; pausing drive (fault $faultCount)")
+        telemetry.addData("Pinpoint", "FAULT_BAD_READ: paused; retrying")
+        telemetry.update()
+        while (status.name == "FAULT_BAD_READ" && op.opModeIsActive() && System.nanoTime() < deadline) {
+            op.sleep(10)
+            if (!op.opModeIsActive() || System.nanoTime() >= deadline) break
+            status = sample()
+        }
+        if (!op.opModeIsActive()) throw LocalizationFault("Stopped during Pinpoint recovery")
+        if (System.nanoTime() >= deadline) throw LocalizationFault("Pinpoint bad read: recovery exceeded 250 ms")
+        checkReady(status)
+        val pose = follower.pose()
+        val dt = (System.nanoTime() - lastGoodTime) / 1e9
+        // Match the existing V6 TeleOp continuity limits for a recovered sample.
+        if (hypot(pose.x()-previous.x(), pose.y()-previous.y()) > 3.0 + 120.0*dt ||
+            abs(PoseFeedback.angleError(pose.heading(), previous.heading())) > 0.35 + 12.0*dt)
+            throw LocalizationFault("Pinpoint pose discontinuity after bad read")
+        RobotLog.ii("BioBuzzAuto", "$name: recovered from $lastFault; continuing existing path")
+        // Do not call follower.stop() on recovery: it would discard the path.
+        // Continue the existing follower only after the sample passes validation.
+        acceptSample()
+    }
+
     companion object {
+        // Same construction as Constants.create(), with the existing V6 sampling adapter.
+        // No edits to Constants, Pedro algorithms or path coordinates.
+        fun createFollower(hardwareMap: HardwareMap): Follower = Follower(
+            SampledLocalizer(PinpointLocalizer(hardwareMap, Constants.localizerConfig)),
+            Mecanum(hardwareMap, Constants.drivetrainConfig),
+            Foresight(Constants.foresightConfig)
+        )
+
+        // Called only after drive and shooter are stopped. Keep the reason visible
+        // until the official OpMode stop instead of returning immediately.
+        fun reportStopped(op: LinearOpMode, name: String, error: LocalizationFault) {
+            val reason = error.message ?: "Localization fault"
+            RobotLog.ee("BioBuzzAuto", "$name: STOPPED: $reason")
+            do {
+                op.telemetry.addData("STOPPED", reason)
+                op.telemetry.update()
+                if (!op.opModeIsActive()) break
+                op.sleep(100)
+            } while (op.opModeIsActive())
+        }
+
         fun stop(follower: Follower) {
             // Do not call update() to stop: that would require a working localizer.
             follower.stop()

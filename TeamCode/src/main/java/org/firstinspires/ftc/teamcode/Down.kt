@@ -11,7 +11,6 @@ import com.pedropathing.ivy.Scheduler.schedule
 import com.pedropathing.ivy.pedro.PedroCommands.follow
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode
-import org.firstinspires.ftc.teamcode.pedro.Constants
 import com.pedropathing.ivy.groups.Groups.sequential
 
 /** Edit in FTC Dashboard BEFORE INIT, then save proven values here for competition. */
@@ -51,7 +50,7 @@ class AutoPath : LinearOpMode() {
         var activeFollower: Follower? = null
         try {
             Scheduler.reset()
-            val follower = Constants.create(hardwareMap)
+            val follower = AutoPoseTracker.createFollower(hardwareMap)
             activeFollower = follower
             follower.setPose(start)
             follower.update()
@@ -70,7 +69,8 @@ class AutoPath : LinearOpMode() {
             // Keep the students' original path and heading. No new route is assumed safe.
             schedule(sequential(follow(follower, Paths.line(start, waypoint).constant(waypoint)), follow(follower, Paths.line(waypoint, parking).constant(parking))))
             while (opModeIsActive()) {
-                tracker.update()
+                tracker.updateDriving(this)
+                if (!opModeIsActive()) break
                 Scheduler.execute()
                 telemetry.addData("Status", "Parking / holding end")
                 telemetry.addData("Shot result", shotResult)
@@ -83,8 +83,8 @@ class AutoPath : LinearOpMode() {
             }
         } catch (e: LocalizationFault) {
             MatchPose.clear()
-            telemetry.addData("STOPPED", e.message)
-            telemetry.update()
+            try { activeFollower?.let { AutoPoseTracker.stop(it) } } finally { shooter?.close() }
+            AutoPoseTracker.reportStopped(this, "Down", e)
         } catch (e: RuntimeException) {
             // A failed run cannot be a trusted position handoff. Preserve the SDK error.
             MatchPose.clear()

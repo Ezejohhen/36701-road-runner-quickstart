@@ -14,7 +14,6 @@ import com.pedropathing.ivy.groups.Groups.sequential
 import com.pedropathing.ivy.pedro.PedroCommands.follow
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode
-import org.firstinspires.ftc.teamcode.pedro.Constants
 
 /** The original UP only drives. Opt in to a start-position shot after verifying its aim. */
 @Config
@@ -59,7 +58,7 @@ class UpAutonomous : LinearOpMode() {
             )) else null
         try {
             Scheduler.reset()
-            follower = Constants.create(hardwareMap)
+            follower = AutoPoseTracker.createFollower(hardwareMap)
             follower.setPose(start)
             follower.update()
             val tracker = AutoPoseTracker(follower, hardwareMap, telemetry, "UP")
@@ -79,7 +78,8 @@ class UpAutonomous : LinearOpMode() {
                 else line(start, path1).linear(start, path1)
             schedule(autoRoutine(first))
             while (opModeIsActive()) {
-                tracker.update()
+                tracker.updateDriving(this)
+                if (!opModeIsActive()) break
                 Scheduler.execute()
                 telemetry.addData("Shot result", shotResult)
                 if (follower.currentPath() != null) {
@@ -91,8 +91,8 @@ class UpAutonomous : LinearOpMode() {
             }
         } catch (e: LocalizationFault) {
             MatchPose.clear()
-            telemetry.addData("STOPPED", e.message)
-            telemetry.update()
+            try { if (::follower.isInitialized) AutoPoseTracker.stop(follower) } finally { shooter?.close() }
+            AutoPoseTracker.reportStopped(this, "UP", e)
         } catch (e: RuntimeException) {
             // A failed run cannot be a trusted position handoff. Preserve the SDK error.
             MatchPose.clear()
