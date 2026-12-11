@@ -32,7 +32,7 @@ object DriverTuning {
     @JvmField var SPEED_STEP = 10.0
     @JvmField var MIN_TARGET = 1000.0
     @JvmField var MAX_TARGET = 2000.0
-    @JvmField var LAUNCHER_P = 456.0
+    @JvmField var LAUNCHER_P = 45.0
     @JvmField var LAUNCHER_I = 0.0
     @JvmField var LAUNCHER_D = 0.0
     @JvmField var LAUNCHER_F = 15.0
