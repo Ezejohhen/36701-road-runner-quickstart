@@ -27,7 +27,8 @@ object UpTuning {
     @JvmField var START_HEADING_DEGREES = -90.0
 }
 
-@Autonomous(name = "UP", group = "Autonomous")
+@Autonomous(name = "UP", group = "Autonomous",
+    preselectTeleOp = "Mec BioBuzz Pinpoint")
 class UpAutonomous : LinearOpMode() {
     private lateinit var follower: Follower
     private val poseFactory = PoseFactory.degrees()

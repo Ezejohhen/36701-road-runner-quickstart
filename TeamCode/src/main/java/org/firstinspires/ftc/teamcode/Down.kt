@@ -33,7 +33,8 @@ object DownTuning {
     @JvmField var HOLD_SHOOTING_POSE = false
 }
 
-@Autonomous(name = "Down", group = "Autonomous")
+@Autonomous(name = "Down", group = "Autonomous",
+    preselectTeleOp = "Mec BioBuzz Pinpoint")
 class AutoPath : LinearOpMode() {
     override fun runOpMode() {
         MatchPose.clear()
